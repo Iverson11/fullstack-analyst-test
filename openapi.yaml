@@ -1,0 +1,197 @@
+openapi: 3.0.3
+info:
+  title: Book Store — User Registration API
+  description: |
+    REST API для регистрации нового пользователя в системе Book Store.
+    Метод вызывается фронтендом при нажатии кнопки "Register" на форме регистрации.
+  version: 1.0.0
+
+servers:
+  - url: https://api.demoga.com/api/v1
+    description: Production
+
+paths:
+  /auth/register:
+    post:
+      summary: Регистрация нового пользователя
+      operationId: registerUser
+      tags:
+        - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              firstName: Ivan
+              lastName: Ivanov
+              userName: ivan
+              password: "P@ssw0rd!2024"
+              recaptchaToken: "03AGdBq26Lx...xQkZ"
+      responses:
+        '201':
+          description: Пользователь успешно зарегистрирован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterSuccessResponse'
+              example:
+                userId: "a3f1c2d4-8e91-4b30-bc12-0f9a7e3d5c11"
+                userName: "ivan"
+                message: "Register Successfully"
+                createdAt: "2024-11-15T14:32:00Z"
+        '400':
+          description: Ошибка валидации — некорректные данные запроса или reCAPTCHA не пройдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                weak_password:
+                  summary: Слабый пароль
+                  value:
+                    error: "WEAK_PASSWORD"
+                    message: "Password must have at least one non alphanumeric character, one digit ('0'-'9'), one uppercase ('A'-'Z'), one lowercase ('a'-'z'), one special character and Password must be eight characters or longer"
+                    details:
+                      fields: ["password"]
+                captcha_failed:
+                  summary: reCAPTCHA не пройдена
+                  value:
+                    error: "CAPTCHA_FAILED"
+                    message: "Please verify reCaptcha to register!"
+                validation_error:
+                  summary: Общая ошибка валидации
+                  value:
+                    error: "VALIDATION_ERROR"
+                    message: "Validation failed"
+                    details:
+                      fields: ["firstName", "userName"]
+        '409':
+          description: Конфликт — пользователь с таким userName уже существует
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "USER_EXISTS"
+                message: "User exists"
+                details:
+                  fields: ["userName"]
+        '500':
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "INTERNAL_ERROR"
+                message: "Something went wrong. Please try again later"
+
+components:
+  schemas:
+
+    RegisterRequest:
+      type: object
+      required:
+        - firstName
+        - lastName
+        - userName
+        - password
+        - recaptchaToken
+      properties:
+        firstName:
+          type: string
+          description: Имя пользователя
+          minLength: 1
+          maxLength: 50
+          pattern: '^[a-zA-Zа-яА-ЯёЁ\-]+$'
+          example: Ivan
+        lastName:
+          type: string
+          description: Фамилия пользователя
+          minLength: 1
+          maxLength: 50
+          pattern: '^[a-zA-Zа-яА-ЯёЁ\-]+$'
+          example: Ivanov
+        userName:
+          type: string
+          description: Уникальный логин пользователя. Только латинские буквы, цифры, символы _ и .
+          minLength: 3
+          maxLength: 30
+          pattern: '^[a-zA-Z0-9_.]+$'
+          example: ivan
+        password:
+          type: string
+          description: |
+            Пароль пользователя. Требования:
+            - минимум 8 символов
+            - минимум одна цифра (0-9)
+            - минимум одна заглавная буква (A-Z)
+            - минимум одна строчная буква (a-z)
+            - минимум один спецсимвол (не буква и не цифра)
+          minLength: 8
+          format: password
+          example: "P@ssw0rd!2024"
+        recaptchaToken:
+          type: string
+          description: Токен Google reCAPTCHA v2, полученный на фронтенде
+          example: "03AGdBq26Lx...xQkZ"
+
+    RegisterSuccessResponse:
+      type: object
+      required:
+        - userId
+        - userName
+        - message
+        - createdAt
+      properties:
+        userId:
+          type: string
+          format: uuid
+          description: Уникальный идентификатор созданного пользователя
+          example: "a3f1c2d4-8e91-4b30-bc12-0f9a7e3d5c11"
+        userName:
+          type: string
+          description: Логин зарегистрированного пользователя
+          example: "ivan"
+        message:
+          type: string
+          description: Текст подтверждения
+          example: "Register Successfully"
+        createdAt:
+          type: string
+          format: date-time
+          description: Дата и время создания пользователя (ISO 8601, UTC)
+          example: "2024-11-15T14:32:00Z"
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          description: Машинный код ошибки
+          enum:
+            - VALIDATION_ERROR
+            - WEAK_PASSWORD
+            - CAPTCHA_FAILED
+            - USER_EXISTS
+            - INTERNAL_ERROR
+          example: "USER_EXISTS"
+        message:
+          type: string
+          description: Человекочитаемое сообщение об ошибке
+          example: "User exists"
+        details:
+          type: object
+          description: Дополнительная информация об ошибке (опционально)
+          properties:
+            fields:
+              type: array
+              description: Список полей, не прошедших валидацию
+              items:
+                type: string
+              example: ["userName"]

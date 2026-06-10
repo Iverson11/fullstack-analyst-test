@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+             targetNamespace="http://example.com/it-equipment"
+             id="it_equipment_process">
+
+  <collaboration id="Collaboration_IT_Equipment">
+
+    <!-- ==================== POOL: Пользователь ==================== -->
+    <participant id="Pool_User" name="Пользователь офиса" processRef="Process_User"/>
+
+    <!-- ==================== POOL: Техподдержка ==================== -->
+    <participant id="Pool_Support" name="1-я линия техподдержки" processRef="Process_Support"/>
+
+    <!-- ==================== POOL: Снабжение ==================== -->
+    <participant id="Pool_Supply" name="Отдел снабжения" processRef="Process_Supply"/>
+
+    <!-- ==================== POOL: Логистика ==================== -->
+    <participant id="Pool_Logistics" name="Логистика" processRef="Process_Logistics"/>
+
+    <!-- ==================== POOL: Поставщик ==================== -->
+    <participant id="Pool_Supplier" name="Поставщик" processRef="Process_Supplier"/>
+
+    <!-- Message flows -->
+    <messageFlow id="mf_user_to_support" name="Заявка (почта/телефон)" sourceRef="Task_UserRequest" targetRef="Task_SupportReceive"/>
+    <messageFlow id="mf_support_to_supply" name="Заявка в Системе №2" sourceRef="Task_SupportCreateRequest" targetRef="Task_SupplyReceiveRequest"/>
+    <messageFlow id="mf_supply_to_supplier" name="Заявка на закупку (почта)" sourceRef="Task_SupplyOrderFromSupplier" targetRef="Task_SupplierDeliver"/>
+    <messageFlow id="mf_supplier_to_supply" name="Поставка оборудования" sourceRef="Task_SupplierDeliver" targetRef="Task_SupplyReceiveGoods"/>
+    <messageFlow id="mf_supply_to_logistics" name="Вызов логистики" sourceRef="Task_SupplyCallLogistics" targetRef="Task_LogisticsDeliver"/>
+    <messageFlow id="mf_logistics_to_support" name="Передача оборудования" sourceRef="Task_LogisticsDeliver" targetRef="Task_SupportIssue"/>
+    <messageFlow id="mf_support_to_user" name="Выдача оборудования" sourceRef="Task_SupportIssue" targetRef="Task_UserReceive"/>
+    <messageFlow id="mf_user_tracking" name="Номер обращения" sourceRef="Task_SupportReceive" targetRef="Task_UserTrack"/>
+  </collaboration>
+
+  <!-- ==================== PROCESS: Пользователь ==================== -->
+  <process id="Process_User" isExecutable="false">
+    <startEvent id="Start_User" name="Нужно оборудование"/>
+    <task id="Task_UserRequest" name="Подать заявку&#10;(почта / телефон)"/>
+    <task id="Task_UserTrack" name="Получить номер обращения&#10;и отслеживать статус"/>
+    <task id="Task_UserReceive" name="Получить оборудование"/>
+    <userTask id="Task_UserRate" name="Выставить оценку сервиса&#10;(опционально)"/>
+    <endEvent id="End_User" name="Оборудование получено"/>
+
+    <sequenceFlow id="sf_u1" sourceRef="Start_User" targetRef="Task_UserRequest"/>
+    <sequenceFlow id="sf_u2" sourceRef="Task_UserRequest" targetRef="Task_UserTrack"/>
+    <sequenceFlow id="sf_u3" sourceRef="Task_UserTrack" targetRef="Task_UserReceive"/>
+    <sequenceFlow id="sf_u4" sourceRef="Task_UserReceive" targetRef="Task_UserRate"/>
+    <sequenceFlow id="sf_u5" sourceRef="Task_UserRate" targetRef="End_User"/>
+  </process>
+
+  <!-- ==================== PROCESS: Техподдержка ==================== -->
+  <process id="Process_Support" isExecutable="false">
+    <startEvent id="Start_Support" name="Получить обращение"/>
+    <task id="Task_SupportReceive" name="Зарегистрировать обращение&#10;в Системе №1&#10;→ выдать номер"/>
+    <task id="Task_SupportCreateRequest" name="Создать заявку на оборудование&#10;в Системе №2"/>
+    <task id="Task_SupportIssue" name="Выдать оборудование&#10;пользователю"/>
+    <task id="Task_SupportCloseS1" name="Закрыть заявку&#10;в Системе №1"/>
+    <task id="Task_SupportCloseS2" name="Закрыть заявку&#10;в Системе №2"/>
+    <endEvent id="End_Support" name="Заявки закрыты"/>
+
+    <sequenceFlow id="sf_s1" sourceRef="Start_Support" targetRef="Task_SupportReceive"/>
+    <sequenceFlow id="sf_s2" sourceRef="Task_SupportReceive" targetRef="Task_SupportCreateRequest"/>
+    <sequenceFlow id="sf_s3" sourceRef="Task_SupportCreateRequest" targetRef="Task_SupportIssue"/>
+    <sequenceFlow id="sf_s4" sourceRef="Task_SupportIssue" targetRef="Task_SupportCloseS1"/>
+    <sequenceFlow id="sf_s5" sourceRef="Task_SupportCloseS1" targetRef="Task_SupportCloseS2"/>
+    <sequenceFlow id="sf_s6" sourceRef="Task_SupportCloseS2" targetRef="End_Support"/>
+  </process>
+
+  <!-- ==================== PROCESS: Снабжение ==================== -->
+  <process id="Process_Supply" isExecutable="false">
+    <startEvent id="Start_Supply" name="Получить заявку&#10;(почта + Система №2)"/>
+    <task id="Task_SupplyReceiveRequest" name="Принять заявку&#10;в Системе №2"/>
+    <task id="Task_SupplyCheckStock" name="Проверить наличие&#10;оборудования в Системе №3"/>
+    <exclusiveGateway id="GW_StockCheck" name="Оборудование есть?"/>
+
+    <!-- Ветка: есть -->
+    <task id="Task_SupplyCallLogistics" name="Вызвать логистику"/>
+
+    <!-- Ветка: нет -->
+    <task id="Task_SupplyOrderFromSupplier" name="Отправить заявку на закупку&#10;поставщику (почта)"/>
+    <task id="Task_SupplyWait" name="Ожидать поставку"/>
+    <task id="Task_SupplyReceiveGoods" name="Провести приём оборудования&#10;в Системе №3"/>
+    <task id="Task_SupplyCallLogistics2" name="Вызвать логистику"/>
+
+    <endEvent id="End_Supply" name="Оборудование передано"/>
+
+    <sequenceFlow id="sf_sup1" sourceRef="Start_Supply" targetRef="Task_SupplyReceiveRequest"/>
+    <sequenceFlow id="sf_sup2" sourceRef="Task_SupplyReceiveRequest" targetRef="Task_SupplyCheckStock"/>
+    <sequenceFlow id="sf_sup3" sourceRef="Task_SupplyCheckStock" targetRef="GW_StockCheck"/>
+    <sequenceFlow id="sf_sup4" name="Да" sourceRef="GW_StockCheck" targetRef="Task_SupplyCallLogistics"/>
+    <sequenceFlow id="sf_sup5" name="Нет" sourceRef="GW_StockCheck" targetRef="Task_SupplyOrderFromSupplier"/>
+    <sequenceFlow id="sf_sup6" sourceRef="Task_SupplyCallLogistics" targetRef="End_Supply"/>
+    <sequenceFlow id="sf_sup7" sourceRef="Task_SupplyOrderFromSupplier" targetRef="Task_SupplyWait"/>
+    <sequenceFlow id="sf_sup8" sourceRef="Task_SupplyWait" targetRef="Task_SupplyReceiveGoods"/>
+    <sequenceFlow id="sf_sup9" sourceRef="Task_SupplyReceiveGoods" targetRef="Task_SupplyCallLogistics2"/>
+    <sequenceFlow id="sf_sup10" sourceRef="Task_SupplyCallLogistics2" targetRef="End_Supply"/>
+  </process>
+
+  <!-- ==================== PROCESS: Логистика ==================== -->
+  <process id="Process_Logistics" isExecutable="false">
+    <startEvent id="Start_Logistics" name="Получить запрос от снабжения"/>
+    <task id="Task_LogisticsDeliver" name="Доставить оборудование&#10;в техподдержку"/>
+    <endEvent id="End_Logistics" name="Оборудование доставлено"/>
+
+    <sequenceFlow id="sf_l1" sourceRef="Start_Logistics" targetRef="Task_LogisticsDeliver"/>
+    <sequenceFlow id="sf_l2" sourceRef="Task_LogisticsDeliver" targetRef="End_Logistics"/>
+  </process>
+
+  <!-- ==================== PROCESS: Поставщик ==================== -->
+  <process id="Process_Supplier" isExecutable="false">
+    <startEvent id="Start_Supplier" name="Получить заявку на закупку"/>
+    <task id="Task_SupplierDeliver" name="Привезти оборудование&#10;в снабжение"/>
+    <endEvent id="End_Supplier" name="Поставка выполнена"/>
+
+    <sequenceFlow id="sf_sp1" sourceRef="Start_Supplier" targetRef="Task_SupplierDeliver"/>
+    <sequenceFlow id="sf_sp2" sourceRef="Task_SupplierDeliver" targetRef="End_Supplier"/>
+  </process>
+
+  <!-- ==================== DIAGRAM (DI) ==================== -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_IT_Equipment">
+
+      <!-- Pool: Пользователь -->
+      <bpmndi:BPMNShape id="Shape_Pool_User" bpmnElement="Pool_User" isHorizontal="true">
+        <dc:Bounds x="30" y="30" width="1200" height="120"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Start_User" bpmnElement="Start_User">
+        <dc:Bounds x="80" y="74" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_UserRequest" bpmnElement="Task_UserRequest">
+        <dc:Bounds x="160" y="52" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_UserTrack" bpmnElement="Task_UserTrack">
+        <dc:Bounds x="370" y="52" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_UserReceive" bpmnElement="Task_UserReceive">
+        <dc:Bounds x="800" y="52" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_UserRate" bpmnElement="Task_UserRate">
+        <dc:Bounds x="1010" y="52" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_End_User" bpmnElement="End_User">
+        <dc:Bounds x="1190" y="74" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+      <!-- Pool: Техподдержка -->
+      <bpmndi:BPMNShape id="Shape_Pool_Support" bpmnElement="Pool_Support" isHorizontal="true">
+        <dc:Bounds x="30" y="160" width="1200" height="120"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Start_Support" bpmnElement="Start_Support">
+        <dc:Bounds x="80" y="204" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_SupportReceive" bpmnElement="Task_SupportReceive">
+        <dc:Bounds x="160" y="182" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_SupportCreateRequest" bpmnElement="Task_SupportCreateRequest">
+        <dc:Bounds x="370" y="182" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_SupportIssue" bpmnElement="Task_SupportIssue">
+        <dc:Bounds x="800" y="182" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_SupportCloseS1" bpmnElement="Task_SupportCloseS1">
+        <dc:Bounds x="1010" y="182" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_SupportCloseS2" bpmnElement="Task_SupportCloseS2">
+        <dc:Bounds x="1010" y="270" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_End_Support" bpmnElement="End_Support">
+        <dc:Bounds x="1190" y="204" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+      <!-- Pool: Снабжение -->
+      <bpmndi:BPMNShape id="Shape_Pool_Supply" bpmnElement="Pool_Supply" isHorizontal="true">
+        <dc:Bounds x="30" y="300" width="1200" height="200"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Start_Supply" bpmnElement="Start_Supply">
+        <dc:Bounds x="80" y="380" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_SupplyReceiveRequest" bpmnElement="Task_SupplyReceiveRequest">
+        <dc:Bounds x="160" y="358" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_SupplyCheckStock" bpmnElement="Task_SupplyCheckStock">
+        <dc:Bounds x="370" y="358" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_GW_StockCheck" bpmnElement="GW_StockCheck" isMarkerVisible="true">
+        <dc:Bounds x="570" y="373" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_SupplyCallLogistics" bpmnElement="Task_SupplyCallLogistics">
+        <dc:Bounds x="660" y="330" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_SupplyOrderFromSupplier" bpmnElement="Task_SupplyOrderFromSupplier">
+        <dc:Bounds x="660" y="420" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_SupplyWait" bpmnElement="Task_SupplyWait">
+        <dc:Bounds x="860" y="420" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_SupplyReceiveGoods" bpmnElement="Task_SupplyReceiveGoods">
+        <dc:Bounds x="1010" y="358" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_SupplyCallLogistics2" bpmnElement="Task_SupplyCallLogistics2">
+        <dc:Bounds x="1010" y="450" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_End_Supply" bpmnElement="End_Supply">
+        <dc:Bounds x="1190" y="380" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+      <!-- Pool: Логистика -->
+      <bpmndi:BPMNShape id="Shape_Pool_Logistics" bpmnElement="Pool_Logistics" isHorizontal="true">
+        <dc:Bounds x="30" y="510" width="1200" height="100"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Start_Logistics" bpmnElement="Start_Logistics">
+        <dc:Bounds x="80" y="542" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_LogisticsDeliver" bpmnElement="Task_LogisticsDeliver">
+        <dc:Bounds x="660" y="520" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_End_Logistics" bpmnElement="End_Logistics">
+        <dc:Bounds x="1190" y="542" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+      <!-- Pool: Поставщик -->
+      <bpmndi:BPMNShape id="Shape_Pool_Supplier" bpmnElement="Pool_Supplier" isHorizontal="true">
+        <dc:Bounds x="30" y="620" width="1200" height="100"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Start_Supplier" bpmnElement="Start_Supplier">
+        <dc:Bounds x="80" y="652" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_SupplierDeliver" bpmnElement="Task_SupplierDeliver">
+        <dc:Bounds x="660" y="630" width="160" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_End_Supplier" bpmnElement="End_Supplier">
+        <dc:Bounds x="1190" y="652" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>
